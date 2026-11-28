@@ -1,11 +1,17 @@
+#ifndef UNICODE
+#define UNICODE
+#define _UNICODE
+#endif
+
 #include <windows.h>
-#include <dwmapi.h>
-#include <tchar.h>
+#include <shellapi.h>
+//#include <stdio.h>
+//#include <dwmapi.h>
+//#include <tchar.h>
 
-static DWORD MY_DWMWA_CAPTION_COLOR = 35;
+#define ID_BTN_SAVE	101
 
-static TCHAR szWindowClass[] = _T("DesktopApp");
-static TCHAR szTitle[] = _T("MyNotes");
+//static DWORD MY_DWMWA_CAPTION_COLOR = 35;
 
 //static COLORREF textColor = RGB(255, 255, 255);
 static COLORREF backgroundColor = RGB(42, 42, 42);
@@ -16,14 +22,76 @@ HWND hMainWindow;
 HWND hEditText;
 HWND hButtonSave;
 
-LRESULT CALLBACK WindowsProcedure(_In_ HWND hMainWindow, _In_ UINT message, _In_ WPARAM wParam, _In_ LPARAM lParam) {
+LRESULT CALLBACK WindowProc(_In_ HWND hMainWindow, _In_ UINT message, _In_ WPARAM wParam, _In_ LPARAM lParam);
+
+int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ PWSTR pCmdLine, _In_ int nCmdShow) {
+	(void)hPrevInstance; (void)pCmdLine;
+	int argc;
+	LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+	if (argv != NULL) { }
+
+	const wchar_t CLASS_NAME[] = L"DesktopApp";
+
+	WNDCLASSEX wc = {0};
+	wc.cbSize = sizeof(WNDCLASSEX);
+	wc.style = CS_HREDRAW | CS_VREDRAW;
+	wc.lpfnWndProc = WindowProc;
+	wc.hInstance = hInstance;
+	wc.lpszClassName = CLASS_NAME;
+	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+	wc.hbrBackground = CreateSolidBrush(backgroundColor);
+	if (!RegisterClassEx(&wc)) { MessageBox(NULL, L"Call to RegisterClassEx failed!", L"Fatal Error", MB_ICONERROR); return 1; }
+
+	hInst = hInstance;
+	
+	hMainWindow = CreateWindowEx(
+		WS_EX_OVERLAPPEDWINDOW,
+		//WS_EX_TOPMOST,
+		//WS_EX_LAYERED,
+		CLASS_NAME,
+		L"My Notes App",
+		WS_OVERLAPPEDWINDOW,
+		CW_USEDEFAULT, CW_USEDEFAULT,
+		CW_USEDEFAULT, CW_USEDEFAULT,
+		NULL,
+		NULL,
+		hInstance,
+		NULL
+	);
+	if (!hMainWindow) { MessageBox(NULL, L"Call to CreateWindowEx failed!", L"Fatal Error", MB_ICONERROR); return 1; }
+
+	ShowWindow(hMainWindow, nCmdShow);
+	UpdateWindow(hMainWindow);
+	
+	MSG msg = {0};
+	while (GetMessage(&msg, NULL, 0, 0) > 0) {
+		TranslateMessage(&msg);
+		DispatchMessage(&msg);
+	}
+	
+	return (int) msg.wParam;
+}
+
+LRESULT CALLBACK WindowProc(_In_ HWND hMainWindow, _In_ UINT message, _In_ WPARAM wParam, _In_ LPARAM lParam) {
 	switch (message) {
 		case WM_CREATE: {
-			hEditText = CreateWindowEx(WS_EX_OVERLAPPEDWINDOW, "EDIT", "", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN, 24, 24, 400, 240, hMainWindow, NULL, hInst, NULL);
+			RECT rect;
+			GetClientRect(hMainWindow, &rect);
+
+			long xEditSize = (rect.right - rect.left) * 0.9; // 90% of the screen
+			long yEditSize = (rect.bottom - rect.top) * 0.05; // 5% of the screen
+
+			long xEditPosition = (rect.right - xEditSize) * 0.5;
+			long yEditPosition = rect.bottom - yEditSize - ((rect.bottom - rect.top) * 0.01);
+
+			hEditText = CreateWindowEx(WS_EX_OVERLAPPEDWINDOW, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN,
+			      xEditPosition, yEditPosition, // position (x, y)
+			      xEditSize, yEditSize, // size (x, y)
+			      hMainWindow, NULL, hInst, NULL);
 			if (!hEditText) { return - 1; }
 			SendMessageW(hEditText, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
 
-			hButtonSave = CreateWindowEx(WS_EX_OVERLAPPEDWINDOW, "BUTTON", "Save", WS_TABSTOP | WS_VISIBLE | WS_CHILD | BS_DEFPUSHBUTTON, 425, 24, 50, 50, hMainWindow, NULL, hInst, NULL);
+			hButtonSave = CreateWindowEx(WS_EX_OVERLAPPEDWINDOW, L"BUTTON", L"Save", WS_TABSTOP | WS_VISIBLE | WS_CHILD | BS_DEFPUSHBUTTON, 425, 24, 50, 50, hMainWindow, (HMENU)ID_BTN_SAVE, hInst, NULL);
 			if (!hButtonSave) { return - 1; }
 
 			return 0;
@@ -39,63 +107,27 @@ LRESULT CALLBACK WindowsProcedure(_In_ HWND hMainWindow, _In_ UINT message, _In_
 		}
 		case WM_PAINT: {
 			PAINTSTRUCT ps;
-			HDC paintDC = BeginPaint(hMainWindow, &ps);
+			HDC hdc = BeginPaint(hMainWindow, &ps);
 
-			SetDCBrushColor(paintDC, RGB(32, 32,32));
-			FillRect(paintDC, &ps.rcPaint, (HBRUSH)GetStockObject(DC_BRUSH));
-
+			// Background
+			SetDCBrushColor(hdc, RGB(32, 32,32));
+			FillRect(hdc, &ps.rcPaint, (HBRUSH)GetStockObject(DC_BRUSH));
 			EndPaint(hMainWindow, &ps);
 			return 0;
 		}
-		case WM_DESTROY: PostQuitMessage(0); break;
-		default: return DefWindowProc(hMainWindow, message, wParam, lParam); break;
+		case WM_COMMAND: {
+			int wmId = LOWORD(wParam);
+			int wmEvent = HIWORD(wParam);
+
+			if (wmEvent == BN_CLICKED) {
+				if (wmId == ID_BTN_SAVE) {
+				}
+			}
+
+			return 0;
+		}
+		case WM_DESTROY: PostQuitMessage(0); return 0;
 	}
 
-	return 0;
-}
-
-int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ LPSTR lpCmdLine, _In_ int nCmdShow) {
-	(void)hPrevInstance;
-	(void)lpCmdLine;
-
-	WNDCLASSEX wcex;
-
-	wcex.cbSize = sizeof(WNDCLASSEX);
-	wcex.style = CS_HREDRAW | CS_VREDRAW;
-	wcex.lpfnWndProc = WindowsProcedure;
-	wcex.cbClsExtra = 0;
-	wcex.cbWndExtra = 0;
-	wcex.hInstance = hInstance;
-	wcex.hIcon = LoadIcon(wcex.hInstance, IDI_APPLICATION);
-	wcex.hCursor = LoadCursor(NULL, IDC_ARROW);
-	wcex.hbrBackground = CreateSolidBrush(backgroundColor);
-	wcex.lpszMenuName = NULL;
-	wcex.lpszClassName = szWindowClass;
-	wcex.hIconSm = LoadIcon(wcex.hInstance, IDI_APPLICATION);
-
-	if (!RegisterClassEx(&wcex)) {
-		MessageBox(NULL, _T("Call to RegisterClassEx failed!"), _T("Windows Desktop Guided Tour."), MB_OK | MB_ICONERROR);
-		return 1;
-	}
-
-	hInst = hInstance;
-	
-	hMainWindow = CreateWindowEx(WS_EX_OVERLAPPEDWINDOW, szWindowClass, szTitle, WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, CW_USEDEFAULT, NULL, NULL, hInstance, NULL);
-	if (!hMainWindow) {
-		MessageBox(NULL, _T("Call to CreateWindowEx failed!"), _T("Windows Desktop Guided Tour"), MB_OK | MB_ICONERROR);
-		return 1;
-	}
-
-	DwmSetWindowAttribute(hMainWindow, MY_DWMWA_CAPTION_COLOR, &backgroundColor, sizeof(backgroundColor));
-
-	ShowWindow(hMainWindow, nCmdShow);
-	UpdateWindow(hMainWindow);
-	
-	MSG msg;
-	while (GetMessage(&msg, NULL, 0, 0)) {
-		TranslateMessage(&msg);
-		DispatchMessage(&msg);
-	}
-	
-	return (int) msg.wParam;
+	return DefWindowProc(hMainWindow, message, wParam, lParam);
 }

@@ -59,3 +59,11 @@ dkms.conf
 
 # Files
 .clangd
+
+#Test Files
+KernelModeDemo.txt
+dialog.c
+enum_process.c
+kernel_user.c
+position.c
+test.c
