@@ -11,6 +11,8 @@
 
 #define ID_BTN_SAVE	101
 
+WNDPROC g_OldEditProc;
+
 //static DWORD MY_DWMWA_CAPTION_COLOR = 35;
 
 //static COLORREF textColor = RGB(255, 255, 255);
@@ -22,9 +24,10 @@ HWND hMainWindow;
 HWND hEditText;
 HWND hButtonSave;
 
-LRESULT CALLBACK WindowProc(_In_ HWND hMainWindow, _In_ UINT message, _In_ WPARAM wParam, _In_ LPARAM lParam);
+LRESULT CALLBACK WindowProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARAM lParam);
+LRESULT CALLBACK EditSubclassProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARAM lParam);
 
-int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, _In_ PWSTR pCmdLine, _In_ int nCmdShow) {
+int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow) {
 	(void)hPrevInstance; (void)pCmdLine;
 	int argc;
 	LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -72,26 +75,40 @@ int WINAPI wWinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance, 
 	return (int) msg.wParam;
 }
 
-LRESULT CALLBACK WindowProc(_In_ HWND hMainWindow, _In_ UINT message, _In_ WPARAM wParam, _In_ LPARAM lParam) {
+LRESULT CALLBACK WindowProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARAM lParam) {
 	switch (message) {
 		case WM_CREATE: {
 			RECT rect;
 			GetClientRect(hMainWindow, &rect);
 
-			long xEditSize = (rect.right - rect.left) * 0.9; // 90% of the screen
-			long yEditSize = (rect.bottom - rect.top) * 0.05; // 5% of the screen
+			long xRectSize = (rect.right - rect.left);
+			long yRectSize = (rect.bottom - rect.top);
 
-			long xEditPosition = (rect.right - xEditSize) * 0.5;
+			// Edit Text
+			long xEditSize = xRectSize * 0.9; // 90% of the screen
+			long yEditSize = yRectSize * 0.05; // 5% of the screen
+
+			long xEditPosition = (rect.right - xEditSize) * 0.25;
 			long yEditPosition = rect.bottom - yEditSize - ((rect.bottom - rect.top) * 0.01);
 
-			hEditText = CreateWindowEx(WS_EX_OVERLAPPEDWINDOW, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_MULTILINE | ES_AUTOVSCROLL | ES_WANTRETURN,
+			hEditText = CreateWindowEx(WS_EX_OVERLAPPEDWINDOW, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
 			      xEditPosition, yEditPosition, // position (x, y)
 			      xEditSize, yEditSize, // size (x, y)
 			      hMainWindow, NULL, hInst, NULL);
 			if (!hEditText) { return - 1; }
-			SendMessageW(hEditText, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
+			//SendMessageW(hEditText, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
+			g_OldEditProc = (WNDPROC)SetWindowLongPtr(hEditText, GWLP_WNDPROC, (LONG_PTR)EditSubclassProc);
 
-			hButtonSave = CreateWindowEx(WS_EX_OVERLAPPEDWINDOW, L"BUTTON", L"Save", WS_TABSTOP | WS_VISIBLE | WS_CHILD | BS_DEFPUSHBUTTON, 425, 24, 50, 50, hMainWindow, (HMENU)ID_BTN_SAVE, hInst, NULL);
+			// Button
+			long xBtnSize = xRectSize * 0.04; // 5% of the screen
+			long yBtnSize = yRectSize * 0.04; // 5% of the screen
+
+			long xBtnPosition = xEditPosition + xEditSize + (xRectSize * 0.005);
+			long yBtnPosition = yEditPosition;
+			hButtonSave = CreateWindowEx(WS_EX_OVERLAPPEDWINDOW, L"BUTTON", L"Save", WS_TABSTOP | WS_VISIBLE | WS_CHILD | BS_DEFPUSHBUTTON,
+				xBtnPosition, yBtnPosition,
+				xBtnSize, yBtnSize,
+				hMainWindow, (HMENU)ID_BTN_SAVE, hInst, NULL);
 			if (!hButtonSave) { return - 1; }
 
 			return 0;
@@ -121,6 +138,7 @@ LRESULT CALLBACK WindowProc(_In_ HWND hMainWindow, _In_ UINT message, _In_ WPARA
 
 			if (wmEvent == BN_CLICKED) {
 				if (wmId == ID_BTN_SAVE) {
+					SetWindowTextW(hEditText, L"");
 				}
 			}
 
@@ -131,3 +149,14 @@ LRESULT CALLBACK WindowProc(_In_ HWND hMainWindow, _In_ UINT message, _In_ WPARA
 
 	return DefWindowProc(hMainWindow, message, wParam, lParam);
 }
+
+LRESULT CALLBACK EditSubclassProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARAM lParam) {
+	if (message == WM_KEYDOWN) {
+		if (wParam == VK_RETURN) {
+			SetWindowTextW(hEditText, L"");
+		}
+	}
+
+	return CallWindowProc(g_OldEditProc, hMainWindow, message, wParam, lParam);
+}
+
