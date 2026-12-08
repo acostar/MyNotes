@@ -4,36 +4,49 @@
 #endif
 
 #include <windows.h>
-#include <shellapi.h>
-//#include <stdio.h>
-//#include <dwmapi.h>
-//#include <tchar.h>
+#include <commctrl.h>
 
-#define ID_BTN_SAVE	101
+// -------------------------------------------------------------------------
+// CONTROL IDENTIFIERS
+// -------------------------------------------------------------------------
+#define ID_BTN_SAVE		101
+#define ID_LISTVIEW_PROCESSES	1001
+#define ID_STATIC_CONSOLE	1002
 
+// -------------------------------------------------------------------------
+// GLOBALS
+// -------------------------------------------------------------------------
 WNDPROC g_OldEditProc;
-
-//static DWORD MY_DWMWA_CAPTION_COLOR = 35;
-
-//static COLORREF textColor = RGB(255, 255, 255);
 static COLORREF backgroundColor = RGB(42, 42, 42);
+int g_editHeight = 40;
+const wchar_t CLASS_NAME[] = L"DesktopApp";
 
+// -------------------------------------------------------------------------
+// VARIABLES
+// -------------------------------------------------------------------------
 HINSTANCE hInst;
-
 HWND hMainWindow;
 HWND hEditText;
 HWND hButtonSave;
+HWND hTitle;
+HWND hText;
+HWND hListView;
 
+// -------------------------------------------------------------------------
+// PROCEDURES
+// -------------------------------------------------------------------------
 LRESULT CALLBACK WindowProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARAM lParam);
 LRESULT CALLBACK EditSubclassProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARAM lParam);
 
+// -------------------------------------------------------------------------
+// FUNCTIONS
+// -------------------------------------------------------------------------
+
+// -------------------------------------------------------------------------
+// MAIN
+// -------------------------------------------------------------------------
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow) {
 	(void)hPrevInstance; (void)pCmdLine;
-	int argc;
-	LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-	if (argv != NULL) { }
-
-	const wchar_t CLASS_NAME[] = L"DesktopApp";
 
 	WNDCLASSEX wc = {0};
 	wc.cbSize = sizeof(WNDCLASSEX);
@@ -49,8 +62,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
 	
 	hMainWindow = CreateWindowEx(
 		WS_EX_OVERLAPPEDWINDOW,
-		//WS_EX_TOPMOST,
-		//WS_EX_LAYERED,
 		CLASS_NAME,
 		L"My Notes App",
 		WS_OVERLAPPEDWINDOW,
@@ -78,11 +89,29 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine
 LRESULT CALLBACK WindowProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARAM lParam) {
 	switch (message) {
 		case WM_CREATE: {
-			RECT rect;
+			RECT rect = {};
 			GetClientRect(hMainWindow, &rect);
 
 			long xRectSize = (rect.right - rect.left);
 			long yRectSize = (rect.bottom - rect.top);
+
+			// Static
+			CreateWindowEx(0, L"STATIC", L"My Notes Ap", WS_CHILD | WS_VISIBLE | SS_LEFT,
+		  		20, 20,
+		  		440, 40,
+		  		hMainWindow, NULL, hInst, NULL);
+			
+			CreateWindowEx(0, L"STATIC", NULL, WS_CHILD | WS_VISIBLE | SS_ETCHEDFRAME,
+		  		rect.left + (xRectSize * 0.01), 70,
+		 		xRectSize * 0.96, 1,
+		  		hMainWindow, NULL, hInst, NULL);
+
+			// Static
+			hText = CreateWindowEx(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE | SS_LEFT,
+		  		20, 100,
+		  		440, 40,
+		  		hMainWindow, NULL, hInst, NULL);
+			if (!hText) { return -1; }
 
 			// Edit Text
 			long xEditSize = xRectSize * 0.9; // 90% of the screen
@@ -91,13 +120,14 @@ LRESULT CALLBACK WindowProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARA
 			long xEditPosition = (rect.right - xEditSize) * 0.25;
 			long yEditPosition = rect.bottom - yEditSize - ((rect.bottom - rect.top) * 0.01);
 
-			hEditText = CreateWindowEx(WS_EX_OVERLAPPEDWINDOW, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL,
+			hEditText = CreateWindowEx(WS_EX_OVERLAPPEDWINDOW, L"EDIT", L"", WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL | ES_LEFT,
 			      xEditPosition, yEditPosition, // position (x, y)
-			      xEditSize, yEditSize, // size (x, y)
+			      xEditSize, g_editHeight, // size (x, y)
 			      hMainWindow, NULL, hInst, NULL);
 			if (!hEditText) { return - 1; }
 			//SendMessageW(hEditText, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
 			g_OldEditProc = (WNDPROC)SetWindowLongPtr(hEditText, GWLP_WNDPROC, (LONG_PTR)EditSubclassProc);
+			SetFocus(hEditText);
 
 			// Button
 			long xBtnSize = xRectSize * 0.04; // 5% of the screen
@@ -110,6 +140,11 @@ LRESULT CALLBACK WindowProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARA
 				xBtnSize, yBtnSize,
 				hMainWindow, (HMENU)ID_BTN_SAVE, hInst, NULL);
 			if (!hButtonSave) { return - 1; }
+
+			// Edit Text
+			hListView = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEW, L"",
+			       WS_TABSTOP | LVS_OWNERDRAWFIXED | LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
+			       20, 20, 600, 250, hMainWindow, NULL, hInst, NULL);
 
 			return 0;
 		}
@@ -144,6 +179,33 @@ LRESULT CALLBACK WindowProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARA
 
 			return 0;
 		}
+		case WM_SIZE: {
+			RECT rect = {};
+			GetClientRect(hMainWindow, &rect);
+
+			long xRectSize = (rect.right - rect.left);
+			long yRectSize = (rect.bottom - rect.top);
+
+			// Edit Text
+			long xEditSize = xRectSize * 0.9; // 90% of the screen
+			long yEditSize = yRectSize * 0.05; // 5% of the screen
+
+			long xEditPosition = (rect.right - xEditSize) * 0.25;
+			long yEditPosition = rect.bottom - yEditSize - ((rect.bottom - rect.top) * 0.01);
+
+			MoveWindow(hEditText, xEditPosition, yEditPosition, xEditSize, g_editHeight, 1);
+
+			// Button
+			long xBtnSize = xRectSize * 0.04; // 5% of the screen
+			long yBtnSize = yRectSize * 0.04; // 5% of the screen
+
+			long xBtnPosition = xEditPosition + xEditSize + (xRectSize * 0.005);
+			long yBtnPosition = yEditPosition;
+
+			MoveWindow(hButtonSave, xBtnPosition, yBtnPosition, xBtnSize, yBtnSize, 1);
+
+			return 0;
+		}
 		case WM_DESTROY: PostQuitMessage(0); return 0;
 	}
 
@@ -153,6 +215,11 @@ LRESULT CALLBACK WindowProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARA
 LRESULT CALLBACK EditSubclassProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARAM lParam) {
 	if (message == WM_KEYDOWN) {
 		if (wParam == VK_RETURN) {
+			int textLength = GetWindowTextLength(hEditText);
+			wchar_t text[textLength + 1];
+
+			GetWindowText(hEditText, text, textLength + 1);
+			SetWindowText(hText, text);
 			SetWindowTextW(hEditText, L"");
 		}
 	}
