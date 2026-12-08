@@ -48,6 +48,12 @@ LRESULT CALLBACK EditSubclassProc(HWND hMainWindow, UINT message, WPARAM wParam,
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, PWSTR pCmdLine, int nCmdShow) {
 	(void)hPrevInstance; (void)pCmdLine;
 
+	INITCOMMONCONTROLSEX icex = {0};
+	icex.dwSize = sizeof(INITCOMMONCONTROLSEX);
+	icex.dwICC = ICC_LISTVIEW_CLASSES;
+
+	if (!InitCommonControlsEx(&icex)) return 0;
+
 	WNDCLASSEX wc = {0};
 	wc.cbSize = sizeof(WNDCLASSEX);
 	wc.style = CS_HREDRAW | CS_VREDRAW;
@@ -143,8 +149,8 @@ LRESULT CALLBACK WindowProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARA
 
 			// Edit Text
 			hListView = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEW, L"",
-			       WS_TABSTOP | LVS_OWNERDRAWFIXED | LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
-			       20, 20, 600, 250, hMainWindow, NULL, hInst, NULL);
+			       WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_OWNERDRAWFIXED | LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
+			       200, 200, 600, 250, hMainWindow, NULL, hInst, NULL);
 
 			return 0;
 		}
@@ -226,4 +232,3 @@ LRESULT CALLBACK EditSubclassProc(HWND hMainWindow, UINT message, WPARAM wParam,
 
 	return CallWindowProc(g_OldEditProc, hMainWindow, message, wParam, lParam);
 }
-
