@@ -13,6 +13,11 @@
 #define ID_LISTVIEW_PROCESSES	1001
 #define ID_STATIC_CONSOLE	1002
 
+#define ID_TITLE	0
+#define ID_TEXT		1
+#define ID_BTN		2
+#define ID_LIST		3
+
 // -------------------------------------------------------------------------
 // GLOBALS
 // -------------------------------------------------------------------------
@@ -20,6 +25,8 @@ WNDPROC g_OldEditProc;
 static COLORREF backgroundColor = RGB(42, 42, 42);
 int g_editHeight = 40;
 const wchar_t CLASS_NAME[] = L"DesktopApp";
+
+int g_current_row = 0;
 
 // -------------------------------------------------------------------------
 // VARIABLES
@@ -41,6 +48,8 @@ LRESULT CALLBACK EditSubclassProc(HWND hMainWindow, UINT message, WPARAM wParam,
 // -------------------------------------------------------------------------
 // FUNCTIONS
 // -------------------------------------------------------------------------
+boolean CalcualteBounds(int element, const RECT *rect, int *x, int *y, int *width, int *height);
+void InsertText(int row, boolean done, const wchar_t *text);
 
 // -------------------------------------------------------------------------
 // MAIN
@@ -149,8 +158,23 @@ LRESULT CALLBACK WindowProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARA
 
 			// Edit Text
 			hListView = CreateWindowExW(WS_EX_CLIENTEDGE, WC_LISTVIEW, L"",
-			       WS_CHILD | WS_VISIBLE | WS_TABSTOP | LVS_OWNERDRAWFIXED | LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
+			       WS_CHILD | WS_VISIBLE | LVS_REPORT | LVS_SINGLESEL | LVS_SHOWSELALWAYS,
 			       200, 200, 600, 250, hMainWindow, NULL, hInst, NULL);
+			DWORD exStyles = LVS_EX_FULLROWSELECT | LVS_EX_GRIDLINES | LVS_EX_DOUBLEBUFFER;
+			SendMessage(hListView, LVM_SETEXTENDEDLISTVIEWSTYLE, exStyles, exStyles);
+
+			LVCOLUMN lvc = {0};
+			lvc.mask = LVCF_TEXT | LVCF_WIDTH | LVCF_SUBITEM;
+
+			lvc.iSubItem = 0;
+			lvc.pszText = (LPWSTR)L"Done?";
+			lvc.cx = 50;
+			SendMessage(hListView, LVM_INSERTCOLUMN, 0, (LPARAM)&lvc);
+
+			lvc.iSubItem = 1;
+			lvc.pszText = (LPWSTR)L"Task";
+			lvc.cx = 250;
+			SendMessage(hListView, LVM_INSERTCOLUMN, 1, (LPARAM)&lvc);
 
 			return 0;
 		}
@@ -189,25 +213,12 @@ LRESULT CALLBACK WindowProc(HWND hMainWindow, UINT message, WPARAM wParam, LPARA
 			RECT rect = {};
 			GetClientRect(hMainWindow, &rect);
 
-			long xRectSize = (rect.right - rect.left);
-			long yRectSize = (rect.bottom - rect.top);
-
-			// Edit Text
-			long xEditSize = xRectSize * 0.9; // 90% of the screen
-			long yEditSize = yRectSize * 0.05; // 5% of the screen
-
-			long xEditPosition = (rect.right - xEditSize) * 0.25;
-			long yEditPosition = rect.bottom - yEditSize - ((rect.bottom - rect.top) * 0.01);
-
+			int xEditPosition, yEditPosition, xEditSize, yEditSize;
+			CalcualteBounds(ID_TEXT, &rect, &xEditPosition, &yEditPosition, &xEditSize, &yEditSize);
 			MoveWindow(hEditText, xEditPosition, yEditPosition, xEditSize, g_editHeight, 1);
 
-			// Button
-			long xBtnSize = xRectSize * 0.04; // 5% of the screen
-			long yBtnSize = yRectSize * 0.04; // 5% of the screen
-
-			long xBtnPosition = xEditPosition + xEditSize + (xRectSize * 0.005);
-			long yBtnPosition = yEditPosition;
-
+			int xBtnSize, yBtnSize, xBtnPosition, yBtnPosition;
+			CalcualteBounds(ID_BTN, &rect, &xBtnPosition, &yBtnPosition, &xBtnSize, &yBtnSize);
 			MoveWindow(hButtonSave, xBtnPosition, yBtnPosition, xBtnSize, yBtnSize, 1);
 
 			return 0;
@@ -227,8 +238,52 @@ LRESULT CALLBACK EditSubclassProc(HWND hMainWindow, UINT message, WPARAM wParam,
 			GetWindowText(hEditText, text, textLength + 1);
 			SetWindowText(hText, text);
 			SetWindowTextW(hEditText, L"");
+
+			InsertText(g_current_row++, TRUE, text);
 		}
 	}
 
 	return CallWindowProc(g_OldEditProc, hMainWindow, message, wParam, lParam);
+}
+
+boolean CalcualteBounds(int element, const RECT *rect, int *x, int *y, int *width, int *height) {
+	long xRectSize = (rect->right - rect->left);
+	long yRectSize = (rect->bottom - rect->top);
+
+	switch (element) {
+		case ID_TEXT: {
+			*width = xRectSize * 0.9;
+			*height = yRectSize * 0.05;
+
+			*x = (rect->right - *width) * 0.25;
+			*y = rect->bottom - *height - ((rect->bottom - rect->top) * 0.01);
+
+			break;
+		}
+		case ID_BTN: {
+			*width = xRectSize * 0.04;
+			*height = yRectSize * 0.04;
+
+			*x = ((rect->right - *width) * 0.25) + (xRectSize * 0.9) + (xRectSize * 0.005);
+			*y = rect->bottom - *height - ((rect->bottom - rect->top) * 0.01);
+
+			break;
+		}
+	}
+
+	return TRUE;
+}
+
+void InsertText(int row, boolean done, const wchar_t *text) {
+	LVITEM lvi = {0};
+	lvi.mask = LVIF_TEXT | LVIF_PARAM;
+	lvi.iItem = row;
+	lvi.iSubItem = 0;
+	lvi.pszText = done ? (LPWSTR)L"X" : (LPWSTR)L"";
+	SendMessage(hListView, LVM_INSERTITEM, 0, (LPARAM)&lvi);
+
+	lvi.mask = LVIF_TEXT;
+	lvi.iSubItem = 1;
+	lvi.pszText = (LPWSTR)text;
+	SendMessage(hListView, LVM_SETITEMTEXT, row, (LPARAM)&lvi);
 }
